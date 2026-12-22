@@ -1,0 +1,59 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>내 목소리 복제</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f1e8;color:#1b1b1b;font:17px/1.6 "Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all}
+main{max-width:680px;margin:0 auto;padding:36px 20px 80px}h1{font-size:32px;margin:0 0 24px}h2{font-size:20px;margin:36px 0 8px}
+p{margin:0 0 12px}.say{font-size:21px;border-left:5px solid #1b1b1b;padding-left:14px}.sub{color:#5d594e;font-size:15px}
+button{font:inherit;font-weight:700;border:2px solid #1b1b1b;background:none;color:inherit;padding:10px 18px;cursor:pointer}button:hover{background:#e8e2d0}
+button:disabled{opacity:.45;cursor:default}button:focus-visible,textarea:focus-visible{outline:3px solid #2b62d9;outline-offset:2px}
+.big{width:100%;background:#ffd92e;font-size:20px;padding:16px;margin-top:20px}.big:hover:enabled{background:#ffcf00}.on{background:#d8322a!important;color:#fff}
+textarea{width:100%;font:inherit;border:2px solid #1b1b1b;background:#fff;padding:12px;resize:vertical}audio{width:100%;margin-top:12px;display:block}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.line{display:flex;gap:12px;align-items:center;border-top:1px solid #bdb6a2;padding:10px 0}.line audio{flex:1;margin:0;min-width:0}
+label.ck{display:flex;gap:10px;margin-top:16px;align-items:flex-start}input[type=checkbox]{width:20px;height:20px;margin-top:4px;flex:none}
+#err{color:#b3150e;font-weight:700;white-space:pre-wrap;overflow-wrap:anywhere}a{color:inherit}[hidden]{display:none!important}
+</style><main>
+<h1>내 목소리 복제</h1>
+<section id="login"><p id="lmsg">구글 로그인 확인 중…</p><button id="lbtn" hidden>구글 로그인하기</button></section>
+<h2>1. 이 문장을 평소 말투로 읽어 주세요</h2>
+<p class="say" id="sample">오늘은 날씨가 좋아서 동네를 한 바퀴 걸었어요. 골목 끝에 작은 카페가 있길래 들어가 봤는데, 커피 향이 정말 좋더라고요.</p>
+<div class="row"><button id="rec">● 녹음하기</button><button id="pick">녹음 파일 올리기</button><input id="file" type="file" accept="audio/*,video/mp4,video/quicktime,video/webm" aria-label="녹음 파일" hidden><span id="rmsg" class="sub">조용한 곳에서 10초 안팎</span></div>
+<audio id="ref" controls hidden></audio>
+<details style="margin-top:12px"><summary>다른 말을 녹음했어요</summary><p class="sub">녹음에서 한 말을 글자 그대로 적어 주세요. 다르면 이상한 말이 섞여 나와요.</p><textarea id="said" rows="3" aria-label="녹음에서 한 말"></textarea></details>
+<h2>2. 만들고 싶은 대사</h2>
+<p class="sub">한 줄에 하나씩 적어 주세요. 숫자와 영어는 소리 나는 대로 한글로요. (2초 → 이 초)</p>
+<textarea id="lines" rows="5" aria-label="만들고 싶은 대사" placeholder="안녕하세요, 반가워요."></textarea>
+<label class="ck"><input id="mine" type="checkbox"><span>본인이나 허락받은 목소리예요. 광고·협찬·판매 영상에는 쓰지 않을게요. (AI 모델이 비상업용이에요)</span></label>
+<button id="go" class="big">3. 목소리 만들기</button>
+<p id="err" role="alert" style="margin-top:14px"></p>
+<section id="done" hidden><h2>4. 완성!</h2><div id="list"></div><button id="open" style="margin-top:10px">파일이 있는 폴더 열기</button></section>
+<p class="sub" style="margin-top:36px">다 쓰면 이 창을 닫으세요. 빌린 GPU는 잠시 뒤 저절로 꺼져요.</p>
+</main><script>
+const $=i=>document.getElementById(i),K=new URLSearchParams(location.search).get('k');let audio=null,again=false,rec=null,shown='',dead=0,tick;
+$('said').value=$('sample').textContent;
+const post=async(p,b={})=>{const r=await fetch(p,{method:'POST',headers:{'X-Key':K},body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw Error(j.error);return j};
+const err=t=>$('err').textContent=t||'';
+async function setRef(blob,ext){
+  err();let s=0;try{const c=new AudioContext();s=(await c.decodeAudioData(await blob.arrayBuffer())).duration;c.close()}catch{}
+  if(s&&(s<3||s>20)){audio=null;again=false;$('ref').hidden=true;$('rmsg').textContent='';return err(`녹음이 ${Math.round(s)}초예요. 3초에서 20초 사이로 다시 녹음해 주세요.`)}
+  audio={blob,ext};if(again){again=false;$('said').value=$('sample').textContent}if($('ref').src)URL.revokeObjectURL($('ref').src);$('ref').src=URL.createObjectURL(blob);$('ref').hidden=false;$('rmsg').textContent=s?`${Math.round(s)}초 녹음 준비됐어요`:'녹음 준비됐어요'}
+$('rec').onclick=async()=>{
+  if(rec)return rec.stop();
+  let st;try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true}})}catch{return err('마이크를 못 켰어요. 주소창 왼쪽에서 마이크를 허용하거나, 폰으로 녹음한 파일을 올려 주세요.')}
+  err();const parts=[];let n=0;rec=new MediaRecorder(st);rec.ondataavailable=e=>parts.push(e.data);
+  rec.onstop=()=>{clearInterval(tick);st.getTracks().forEach(t=>t.stop());const m=rec.mimeType;rec=null;$('rec').textContent='● 다시 녹음하기';$('rec').classList.remove('on');setRef(new Blob(parts,{type:m}),m.includes('mp4')?'.mp4':m.includes('ogg')?'.ogg':'.webm')};
+  rec.start();$('rec').classList.add('on');$('rec').textContent='■ 다 읽었어요';$('rmsg').textContent='0초';tick=setInterval(()=>{$('rmsg').textContent=++n+'초';if(n>=19&&rec)rec.stop()},1000)};
+$('pick').onclick=()=>$('file').click();
+$('file').onchange=e=>{const f=e.target.files[0];if(f)setRef(f,(f.name.match(/\.\w+$/)||[''])[0].toLowerCase());e.target.value=''};
+$('lbtn').onclick=()=>post('/login').then(poll).catch(e=>err(e.message));
+$('open').onclick=()=>post('/open').catch(e=>err(e.message));
+$('go').onclick=async()=>{err();if(rec)return err('녹음을 먼저 끝내 주세요.');if(!audio&&!again)return err('목소리를 녹음하거나 파일을 올려 주세요.');$('go').disabled=true;
+  const b64=again?'':await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(audio.blob)});
+  try{await post('/make',{audio:b64,again,ext:again?'':audio.ext,said:$('said').value,lines:$('lines').value,mine:$('mine').checked});shown='';$('done').hidden=true}catch(e){err(e.message)}poll()};
+async function poll(){let s;try{s=await(await fetch('/state?k='+K)).json();dead=0}catch{if(++dead>2){err('화면이 꺼졌어요. AI에게 "버튼 화면 다시 열어줘"라고 하세요.');$('go').disabled=true}return}
+  if(s.saved&&!audio&&!again&&!rec){again=true;$('said').value=s.saved;$('ref').src='/mine?k='+K;$('ref').hidden=false;$('rec').textContent='● 새로 녹음하기';$('rmsg').textContent='지난번 목소리를 그대로 써요. 대사만 적으면 돼요'}
+  $('login').hidden=s.login==='yes';$('lbtn').hidden=s.login!=='no';
+  $('lmsg').textContent={checking:'구글 로그인 확인 중…',no:'처음 한 번만 구글 로그인이 필요해요.',open:'브라우저에서 허용 → 코드 복사 → 작은 창의 완료 버튼을 눌러 주세요.'}[s.login]||'';
+  $('go').disabled=s.busy||s.login!=='yes';$('go').textContent=s.busy?`${s.log||'만드는 중'} (${s.sec}초)`:'3. 목소리 만들기';
+  if(s.error&&!s.busy&&shown!==s.error){shown=s.error;err(s.error)}
+  if(s.files.length&&shown!==s.folder){shown=s.folder;$('list').replaceChildren(...s.files.map(f=>{const d=document.createElement('div'),a=document.createElement('audio'),l=document.createElement('a');d.className='line';a.controls=true;a.src=l.href=`/f/${encodeURIComponent(f)}?k=${K}`;l.download=f;l.textContent='받기';d.append(f.replace('.mp3',''),a,l);return d}));$('done').hidden=false;$('done').scrollIntoView({behavior:'smooth'})}}
+poll();setInterval(poll,1500);
+</script></html>

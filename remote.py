@@ -17,10 +17,10 @@ try:
     print("[2/3] 목소리 익히는 중", flush=True)
     wav = f"{JOB}/ref.wav"
     src = f"{JOB}/{job['ref']}"
-    secs = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", src], capture_output=True, text=True, check=True).stdout)
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", src, "-vn", "-ac", "1", "-ar", "24000", wav], check=True)
+    secs = sf.info(wav).duration  # 브라우저 녹음(webm)은 길이가 안 적혀 있어서 바꾼 뒤에 재요
     if not 3 <= secs <= 20:
         raise RuntimeError(f"녹음이 {secs:.0f}초예요. 10초 안팎(3~20초)으로 다시 녹음해 주세요.")
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", src, "-ac", "1", "-ar", "24000", wav], check=True)
     print(f"  견본 {secs:.1f}초", flush=True)
     prompt = voice_model.create_voice_clone_prompt(ref_audio=wav, ref_text=job["ref_text"])
     print("[3/3] 대사 만드는 중", flush=True)
